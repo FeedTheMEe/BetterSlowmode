@@ -163,6 +163,24 @@ client.on("channelDelete", async (channel) => {
     await database.removeChannel(channel.id);
 });
 
+const channelLocks = new Map();
+
+async function withChannelLock(channelID, fn) {
+    const previous = channelLocks.get(channelID) ?? Promise.resolve();
+    let release;
+    const current = previous.then(() => new Promise(resolve => release = resolve));
+    channelLocks.set(channelID, current);
+    await previous;
+    try {
+        return await fn();
+    } finally {
+        release();
+        if (channelLocks.get(channelID) === current) {
+            channelLocks.delete(channelID);
+        }
+    }
+}
+
 client.on("messageCreate", async (message) => {
     if (!ready) {
         return;
@@ -170,6 +188,9 @@ client.on("messageCreate", async (message) => {
 
     // don't respond to bots
     if (message.author.bot) {
+        if (message.webhookId) {
+            console.log(`[slowmode] ignored webhook message ch=${message.channel.id} webhook=${message.webhookId} name="${message.author.username}"`);
+        }
         return;
     }
     // bot does not handle dm messages yet
@@ -180,44 +201,60 @@ client.on("messageCreate", async (message) => {
     const authorID = message.author.id;
     const channel = message.channel;
     const channelID = channel.id;
-    const channelData = await database.getChannel(channelID);
 
-    if (channelData !== null && channelData.subjectToSlowmode(message.member, channel)) {
+    const { channelData, nextAllowedMs } = await withChannelLock(channelID, async () => {
+        const channelData = await database.getChannel(channelID);
+        if (channelData === null) {
+            return { channelData, nextAllowedMs: null };
+        }
+        const logPrefix = `[slowmode] ch=${channelID} user=${authorID} (${message.author.tag}) msg=${message.id}`;
+        if (!channelData.subjectToSlowmode(message.member, channel)) {
+            console.log(`${logPrefix} -> EXEMPT (owner / excluded / has Manage Messages, Manage Channels or Admin)`);
+            return { channelData, nextAllowedMs: null };
+        }
         // if both text and images, check slowmode. if just images + it has an image, check slowmode. if text + it has text, check slowmode.
-        if (channelData.isBoth() || (channelData.isImage() && message.attachments.size > 0) || (channelData.isText() && message.content.length > 0)) {
-            const messageTimestamp = message.createdTimestamp;
-            const userTimestamp = channelData.getUserTime(authorID);
+        if (!(channelData.isBoth() || (channelData.isImage() && message.attachments.size > 0) || (channelData.isText() && message.content.length > 0))) {
+            console.log(`${logPrefix} -> NOT CHECKED (type=${channelData.getType()} contentLen=${message.content.length} attachments=${message.attachments.size})`);
+            return { channelData, nextAllowedMs: null };
+        }
+        const messageTimestamp = message.createdTimestamp;
+        const userTimestamp = channelData.getUserTime(authorID); // -1 if the user has no cooldown entry
+        const cooldownEndMs = userTimestamp + (channelData.getLength() * 1000);
 
-            if (userTimestamp === undefined || messageTimestamp >= userTimestamp + (channelData.getLength() * 1000)) {
-                channelData.addUser(authorID, messageTimestamp);
-                await database.setChannel(channelData);
-            } else {
-                if (!message.guild.members.me.permissionsIn(message.channel).has(Discord.Permissions.FLAGS.MANAGE_MESSAGES)) {
-                    await sendMessage(message.channel, "Error: Could not delete message because BetterSlowmode does not have the \"Manage Messages\" permission in this channel." +
-                        "\nBetterSlowmode needs the \"Manage Messages\" and \"Send Messages\" permissions to function." +
-                        "\nIf you want to remove the slowmode, use: `@BetterSlowmode remove`. Use `@BetterSlowmode help` for help.");
-                } else {
-                    try {
-                        await message.delete();
-                    } catch (e) {
-                        console.error("Error: Attempted to delete message that has already been deleted.");
-                        console.error(e);
-                    }
+        const allowed = userTimestamp === -1 || messageTimestamp >= cooldownEndMs;
+        console.log(`${logPrefix} msgTime=${new Date(messageTimestamp).toISOString()} lastTime=${userTimestamp === -1 ? "none" : new Date(userTimestamp).toISOString()}`
+            + ` length=${channelData.getLength()}s serverClockSkew=${Date.now() - messageTimestamp}ms -> ${allowed ? "ALLOW" : "BLOCK"}`);
 
-                    const timeNowSec = Math.floor(Date.now() / 1000);
-                    const requiredTimeMs = (userTimestamp + (channelData.getLength() * 1000) - messageTimestamp);
-                    const nextTimeSec = timeNowSec + Math.ceil(requiredTimeMs / 1000);
+        if (allowed) {
+            channelData.addUser(authorID, messageTimestamp);
+            await database.setChannel(channelData);
+            return { channelData, nextAllowedMs: null };
+        }
+        return { channelData, nextAllowedMs: cooldownEndMs };
+    });
 
-                    try {
-                        await sendMessage(message.channel, `Please slow down <@${authorID}>! This channel has a slowmode enabled, you can send your next message in <t:${nextTimeSec}:R>`);
-                    } catch (e) {
-                            console.error("Error: Attempted to send message in a channel where the bot lacks permissions.");
-                            console.error(e);
-                    }
-                }
-                return;
+    if (nextAllowedMs !== null) {
+        if (!message.guild.members.me.permissionsIn(message.channel).has(Discord.Permissions.FLAGS.MANAGE_MESSAGES)) {
+            await sendMessage(message.channel, "Error: Could not delete message because BetterSlowmode does not have the \"Manage Messages\" permission in this channel." +
+                "\nBetterSlowmode needs the \"Manage Messages\" and \"Send Messages\" permissions to function." +
+                "\nIf you want to remove the slowmode, use: `@BetterSlowmode remove`. Use `@BetterSlowmode help` for help.");
+        } else {
+            try {
+                await message.delete();
+            } catch (e) {
+                // 10008 = Unknown Message (really really already deleted). Anything else means the message may still be there
+                console.error(`[slowmode] delete failed for msg=${message.id} code=${e.code} status=${e.httpStatus} name=${e.name}: ${e.message}`);
+            }
+            const nextTimeSec = Math.ceil(nextAllowedMs / 1000);
+
+            try {
+                await sendMessage(message.channel, `Please slow down <@${authorID}>! This channel has a slowmode enabled, you can send your next message in <t:${nextTimeSec}:R>`);
+            } catch (e) {
+                console.error("Error: Attempted to send message in a channel where the bot lacks permissions.");
+                console.error(e);
             }
         }
+        return;
     }
 
     // check if the message is directed at the bot using the prefix or the tag

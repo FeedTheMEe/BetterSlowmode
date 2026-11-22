@@ -181,19 +181,22 @@ class Reset extends Command {
         let resettingChannel: boolean = true;
         let originalUsers: Discord.Snowflake[] = channelData.getUsers();
 
-        // newUsers will replace the originalUsers list in the slowmode database
+        // newUsers/newUserTimes will replace the lists in the slowmode database. They are parallel arrays, so they must be
+        // built together, and they must be NEW arrays: mutating the model's own array in place makes Sequelize think
+        // userTimes is unchanged, so only `users` would be saved and the two lists would go out of sync.
+        const originalUserTimes: bigint[] = channelData.getUserTimes();
         let newUsers: Discord.Snowflake[] = [...originalUsers];
-        let newUserTimes: bigint[] = channelData.getUserTimes();
+        let newUserTimes: bigint[] = [...originalUserTimes];
         if (users.size) {
             resettingChannel = false;
-            newUsers = newUsers.filter((newUserTag, index) => {
-                for (const user of users) {
-                    if (user.id === newUserTag) {
-                        newUserTimes.splice(index, 1);
-                        return false;
-                    }
+            const resetIDs = new Set(Array.from(users, user => user.id));
+            newUsers = [];
+            newUserTimes = [];
+            originalUsers.forEach((userID, index) => {
+                if (!resetIDs.has(userID)) {
+                    newUsers.push(userID);
+                    newUserTimes.push(originalUserTimes[index]);
                 }
-                return true;
             });
         }
 

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   slowmode_bot:
     image: node:18

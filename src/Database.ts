@@ -253,9 +253,19 @@ class Database {
         // get all the user arrays and userTime arrays and remove users whose times have now expired
         let expired = 0;
         for (const model of await this.ChannelData.findAll({attributes: ["id", "length", "users", "userTimes"]})) {
-            const users: bigint[] = (<any>model).users.slice();
-            const userTimes: bigint[] = (<any>model).userTimes.slice();
+            let users: bigint[] = (<any>model).users.slice();
+            let userTimes: bigint[] = (<any>model).userTimes.slice();
             let changed = false;
+
+            if (users.length !== userTimes.length) {
+                console.warn(`Init: Channel ${(<any>model).id} had corrupted cooldowns (${users.length} users, ${userTimes.length} times). Clearing them.`);
+                users = [];
+                userTimes = [];
+                model.set("users", users);
+                model.set("userTimes", userTimes);
+                changed = true;
+            }
+            
             for (let i = 0; i < users.length; i++) {
                 // slowmode length is measured in seconds. Date.now() and user times are tracked in milliseconds
                 if (Date.now() >= Number(userTimes[i]) + (<any>model).length * 1000) {
