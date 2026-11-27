@@ -35,7 +35,7 @@ class Help extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`help [command]\`` +
+        return `Usage: \`/help [command]\`` +
             "\nLists commands. If given a command, describes usage of command.";
     }
 
@@ -62,25 +62,6 @@ class Help extends Command {
         }
     }
 
-    public async tagCommand(channelData: ChannelData, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        // if no command was given, print the generic help listing. if a *single* command was given, print the help for that command, otherwise print help for the help command
-        if (parameters.length === 0) {
-            return {
-                content: this.command(null)
-            };
-        } else {
-            if (parameters.length === 1) {
-                return {
-                    content: this.command(parameters[0])
-                };
-            } else {
-                return {
-                    content: this.getHelp()
-                };
-            }
-        }
-    }
-
     public async slashCommand(interaction: Discord.CommandInteraction): Promise<void> {
         return interaction.reply({
             content: this.command(interaction.options.getString("command", false))
@@ -102,12 +83,12 @@ class Help extends Command {
         for (let i = 1; i < this.commands.length; i++){
             output += ", `" + this.commands[i].getName() + "`"
         }
-        output += `\n\nFor help with a specific command, enter: <@${this.id}> \`help [command]\``;
+        output += `\n\nFor help with a specific command, enter: \`/help [command]\``;
 
         // give an example using a random command
-        output += `\nExample: <@${this.id}> \`help ${this.commands[Math.floor(Math.random() * this.commands.length)].getName()}\``;
+        output += `\nExample: \`/help ${this.commands[Math.floor(Math.random() * this.commands.length)].getName()}\``;
 
-        output += `\n\nTo read the FAQ or join the support server, use: <@${this.id}> \`info\``
+        output += `\n\nTo read the FAQ or join the support server, use: \`/info\``
         return output;
     }
 }

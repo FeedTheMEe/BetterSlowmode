@@ -18,10 +18,9 @@
 
 import Discord from "discord.js";
 
-import ChannelData from "../ChannelData.js";
 
 /**
- * Base class for all bot commands (like Set and Help), including all functions for handling tag commands and slash commands,
+ * Base class for all bot commands (like Set and Help), including all functions for handling slash commands,
  * with a few static functions that were useful to have.
  */
 abstract class Command {
@@ -41,7 +40,7 @@ abstract class Command {
     }
 
     /**
-     * @returns The name of the command used for both tag commands and slash commands.
+     * @returns The name of the command used for the slash command.
      */
     public abstract getName(): string;
 
@@ -54,17 +53,6 @@ abstract class Command {
      * @returns The object to send the REST API to register the slash command.
      */
     public abstract getSlashCommand(): object;
-
-    /**
-     * Processes and handles a user's tag command request.
-     *
-     * @param channelData The slowmode info for the channel the request came from.
-     * @param parameters The parameters sent with the command.
-     * @param message The full Message object.
-     *
-     * @returns The response message to send in the channel.
-     */
-    public abstract tagCommand(channelData: ChannelData | null, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions>;
 
     /**
      * Handles and responds to a user's slash command request.
@@ -149,105 +137,6 @@ abstract class Command {
         excludes +=    excludes === "" ? "" : ".";
 
         return " It applies to users without the Administrator, Manage Channel, or Manage Messages permissions in the channel." + includes + excludes;
-    }
-
-    /**
-     * Parses and gets a valid GuildChannel object in the server from a user-provided tag.
-     *
-     * @param channelTag The string that the user sent as a channel tag. This must be a valid Discord channel tag in the form: <#869365881547935785>.
-     * @param guild The server the user's request was sent in.
-     * @param channelID The channel the user's request was sent in.
-     * @param authorID The user making the request.
-     * @param skipRegex If true, skips regex checking for when it's already been done on the given string.
-     *
-     * @returns The channel if it exists in the server or an appropriate error message for the bot to respond with.
-     * @protected
-     */
-    protected async getChannel(channelTag: string, guild: Discord.Guild, channelID: Discord.Snowflake, authorID: Discord.Snowflake, skipRegex: boolean): Promise<Discord.GuildChannel | string> {
-        // parse the tag. abort if the tag is invalid
-        if (!skipRegex && !new RegExp(/^<#\d{1,20}>$/).test(channelTag)) {
-            return `<@${authorID}>, your tag is invalid. Example: <@${this.id}> \`${this.getName()}\` <#${channelID}>`;
-        }
-
-        // regex is good, get the channelID from the tag and get the channel
-        const givenChannelID = channelTag.slice(2, -1);
-        const channel = await (<Discord.Guild>guild).channels.fetch(givenChannelID, {
-            cache: true,
-            force: true
-        }).catch(() => {
-            // the channel doesn't exist or the bot cant view it
-            return null;
-        });
-
-        // check if the channel exists in this server
-        if (channel === null) {
-            return `The channel <#${givenChannelID}> does not exist in this server or the bot does not have permission to view it.`;
-        } else {
-            return <Discord.GuildChannel>channel;
-        }
-    }
-
-    /**
-     * Gets a list of valid GuildMembers from provided tags.
-     *
-     * @param userIDs A list of user IDs to search in the server for.
-     * @param guild The server.
-     * @param author The user who made the initial request. Any error message will be directed at this user.
-     *
-     * @returns A list of GuildMembers or an error message directed at the user if any members could not be found.
-     * @protected
-     */
-    protected static async getMembers(userIDs: Set<Discord.Snowflake>, guild: Discord.Guild, author: Discord.GuildMember): Promise<Set<Discord.GuildMember> | string> {
-        // fetch takes time even when the request is empty
-        if (!userIDs.size) {
-            return new Set();
-        }
-
-        let userObjects;
-        try {
-            userObjects = await guild.members.fetch({
-                user: Array.from(userIDs.values()),
-                withPresences: false,
-                force: true,
-                time: 10000
-            });
-        } catch (e) {
-            // fetch timed out
-            return "Something went wrong. Please try again.";
-        }
-
-        // if there are fewer objects than tags, some of the fetches failed
-        if (userObjects.size === userIDs.size) {
-            return new Set(userObjects.values());
-        } else {
-            return `${author}, I could not find the user you mentioned. Are you sure they're in this server?`;
-        }
-    }
-
-    /**
-     * Gets a list of valid Roles from provided tags.
-     *
-     * @param roleIDs A list of role IDs to search in the server for.
-     * @param guild The server.
-     * @param author The user who made the initial request. Any error message will be directed at this user.
-     *
-     * @returns A list of Roles or an error message directed at the user if any members could not be found.
-     * @protected
-     */
-    protected static async getRoles(roleIDs: Set<Discord.Snowflake>, guild: Discord.Guild, author: Discord.GuildMember): Promise<Set<Discord.Role> | string> {
-        const roleObjects = new Set<Discord.Role>();
-        for (const roleTag of roleIDs) {
-            const roleObject = await guild.roles.fetch(roleTag, {
-                cache: true,
-                force: true,
-            });
-            if (roleObject) {
-                roleObjects.add(roleObject)
-            } else {
-                return `${author}, I could not find the role you mentioned. Are you sure it's in this server?`;
-            }
-        }
-        return roleObjects;
     }
 
     /**

@@ -34,7 +34,7 @@ class Info extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`info\`` +
+        return `Usage: \`/info\`` +
             "\nPrints information about the bot with links to the code, FAQ, support server, and the invite link.";
     }
 
@@ -45,10 +45,6 @@ class Info extends Command {
         };
     }
 
-    public async tagCommand(channelData: ChannelData, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        return this.command();
-    }
-
     public async slashCommand(interaction: Discord.CommandInteraction): Promise<void> {
         return interaction.reply({
             embeds: this.command().embeds
@@ -57,8 +53,8 @@ class Info extends Command {
 
     private command(): Discord.MessageOptions {
         return {
-            // used as a fallback for the tag command in case the bot lacks the Embed Links permission. see main.sendMessage()
-            content: "BetterSlowmode is a Discord bot that adds more depth and customization to text channel slowmodes, including text or image only slowmodes." +
+            // used as a fallback in case the bot lacks the Embed Links permission. see main.sendMessage()
+            content: "BetterSlowmode is a Discord bot that adds more depth and customization to text channel slowmodes." +
                 "\nFAQ: https://github.com/aeramos/BetterSlowmode?tab=readme-ov-file#frequently-asked-questions" +
                 "\nSource Code: https://github.com/aeramos/BetterSlowmode" +
                 `\nSupport Server: https://discord.com/invite/${this.supportCode}` +
@@ -67,7 +63,7 @@ class Info extends Command {
                 new Discord.MessageEmbed({
                     title: "About BetterSlowmode",
                     url: "https://github.com/aeramos/BetterSlowmode",
-                    description: "A Discord bot that adds more depth and customization to text channel slowmodes, including text or image only slowmodes." +
+                    description: "A Discord bot that adds more depth and customization to text channel slowmodes." +
                         "\n[FAQ](https://github.com/aeramos/BetterSlowmode?tab=readme-ov-file#frequently-asked-questions)" +
                         "\n[Source Code](https://github.com/aeramos/BetterSlowmode)" +
                         `\n[Support Server](https://discord.com/invite/${this.supportCode})` +

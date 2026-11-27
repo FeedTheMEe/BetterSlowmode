@@ -30,7 +30,6 @@ class ChannelData {
     private readonly id: Discord.Snowflake;
     private readonly serverID: Discord.Snowflake;
     private readonly length: number;
-    private readonly type: boolean | null;
     private readonly userExcludes: Discord.Snowflake[];
     private readonly userIncludes: Discord.Snowflake[];
     private readonly roleExcludes: Discord.Snowflake[];
@@ -49,11 +48,10 @@ class ChannelData {
      */
     public readonly _model: Sequelize.Model | undefined;
 
-    constructor(id: Discord.Snowflake, serverID: Discord.Snowflake, length: number, type: boolean | null, userExcludes: Discord.Snowflake[], userIncludes: Discord.Snowflake[], roleExcludes: Discord.Snowflake[], roleIncludes: Discord.Snowflake[], users: Discord.Snowflake[], userTimes: bigint[], model: Sequelize.Model | undefined = undefined) {
+    constructor(id: Discord.Snowflake, serverID: Discord.Snowflake, length: number, userExcludes: Discord.Snowflake[], userIncludes: Discord.Snowflake[], roleExcludes: Discord.Snowflake[], roleIncludes: Discord.Snowflake[], users: Discord.Snowflake[], userTimes: bigint[], model: Sequelize.Model | undefined = undefined) {
         this.id = id;
         this.serverID = serverID;
         this.length = length;
-        this.type = type;
         this.userExcludes = userExcludes;
         this.userIncludes = userIncludes;
         this.roleExcludes = roleExcludes;
@@ -73,10 +71,6 @@ class ChannelData {
 
     public getLength(): number {
         return this.length;
-    }
-
-    public getType(): boolean | null {
-        return this.type;
     }
 
     public getUserExcludes(): Discord.Snowflake[] {
@@ -135,27 +129,6 @@ class ChannelData {
             this.users.push(id);
             this.userTimes.push(time);
         }
-    }
-
-    /**
-     * @returns True if this instance represents a text-only slowmode.
-     */
-    public isText(): boolean {
-        return this.type === true;
-    }
-
-    /**
-     * @returns True if this instance represents an image-only slowmode.
-     */
-    public isImage(): boolean {
-        return this.type === false;
-    }
-
-    /**
-     * @returns True if this instance represents a normal slowmode.
-     */
-    public isBoth(): boolean {
-        return this.type === null;
     }
 
     /**

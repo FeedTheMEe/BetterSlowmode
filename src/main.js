@@ -27,8 +27,6 @@ import Info from "./Commands/Info.js";
 import Remove from "./Commands/Remove.js";
 import Reset from "./Commands/Reset.js";
 import Set from "./Commands/Set.js";
-import SetImage from "./Commands/SetImage.js";
-import SetText from "./Commands/SetText.js";
 import Status from "./Commands/Status.js";
 
 const client = new Discord.Client({
@@ -45,8 +43,6 @@ const client = new Discord.Client({
 let database;
 let ready = false;
 
-const prefix = config["default-prefix"];
-
 let commands;
 let helpCommand;
 
@@ -62,15 +58,13 @@ client.on("ready", async () => {
         new Remove(client.user.id, database),
         new Reset(client.user.id, database),
         new Set(client.user.id, database),
-        new SetImage(client.user.id, database),
-        new SetText(client.user.id, database),
         new Status(client.user.id, database)
     ];
     helpCommand = new Help(client.user.id, commands);
     commands.splice(0, 0, helpCommand);
 
     return Promise.all([initializeDB(client, database), initializeSlashCommands(client, config, commands)]).then(() => {
-        client.user.setActivity(prefix + "help for help!")
+        client.user.setActivity("/help for help!")
         ready = true;
         console.log("Bot is ready!");
     });
@@ -202,20 +196,15 @@ client.on("messageCreate", async (message) => {
     const channel = message.channel;
     const channelID = channel.id;
 
-    const { channelData, nextAllowedMs } = await withChannelLock(channelID, async () => {
+    const nextAllowedMs = await withChannelLock(channelID, async () => {
         const channelData = await database.getChannel(channelID);
         if (channelData === null) {
-            return { channelData, nextAllowedMs: null };
+            return null;
         }
         const logPrefix = `[slowmode] ch=${channelID} user=${authorID} (${message.author.tag}) msg=${message.id}`;
         if (!channelData.subjectToSlowmode(message.member, channel)) {
             console.log(`${logPrefix} -> EXEMPT (owner / excluded / has Manage Messages, Manage Channels or Admin)`);
-            return { channelData, nextAllowedMs: null };
-        }
-        // if both text and images, check slowmode. if just images + it has an image, check slowmode. if text + it has text, check slowmode.
-        if (!(channelData.isBoth() || (channelData.isImage() && message.attachments.size > 0) || (channelData.isText() && message.content.length > 0))) {
-            console.log(`${logPrefix} -> NOT CHECKED (type=${channelData.getType()} contentLen=${message.content.length} attachments=${message.attachments.size})`);
-            return { channelData, nextAllowedMs: null };
+            return null;
         }
         const messageTimestamp = message.createdTimestamp;
         const userTimestamp = channelData.getUserTime(authorID); // -1 if the user has no cooldown entry
@@ -228,16 +217,16 @@ client.on("messageCreate", async (message) => {
         if (allowed) {
             channelData.addUser(authorID, messageTimestamp);
             await database.setChannel(channelData);
-            return { channelData, nextAllowedMs: null };
+            return null;
         }
-        return { channelData, nextAllowedMs: cooldownEndMs };
+        return cooldownEndMs;
     });
 
     if (nextAllowedMs !== null) {
         if (!message.guild.members.me.permissionsIn(message.channel).has(Discord.Permissions.FLAGS.MANAGE_MESSAGES)) {
             await sendMessage(message.channel, "Error: Could not delete message because BetterSlowmode does not have the \"Manage Messages\" permission in this channel." +
                 "\nBetterSlowmode needs the \"Manage Messages\" and \"Send Messages\" permissions to function." +
-                "\nIf you want to remove the slowmode, use: `@BetterSlowmode remove`. Use `@BetterSlowmode help` for help.");
+                "\nIf you want to remove the slowmode, use: `/remove`. Use `/help` for help.");
         } else {
             try {
                 await message.delete();
@@ -256,63 +245,19 @@ client.on("messageCreate", async (message) => {
         }
         return;
     }
-
-    // check if the message is directed at the bot using the prefix or the tag
-    let tagUsed = true;
-    let parameters = message.content;
-    // trim the leading % or @BetterSlowmode from the message
-    if (message.content.startsWith(prefix)) {
-        parameters = parameters.substring(prefix.length)
-        tagUsed = false;
-    } else if (message.content.startsWith(`<@!${client.user.id}>`)) {
-        parameters = parameters.substring(`<@!${client.user.id}>`.length);
-    } else if (message.content.startsWith(`<@${client.user.id}>`)) {
-        parameters = parameters.substring(`<@${client.user.id}>`.length);
-    } else {
-        return;
-    }
-
-    // get the commands sent to the bot, if any
-    parameters = parameters.split(" ").filter(e => e !== "");
-    if (parameters.length) {
-        for (const command of commands) {
-            if (command.getName() === parameters[0]) {
-                parameters.shift();
-                await sendMessage(message.channel, await command.tagCommand(channelData, parameters, message));
-            }
-        }
-    } else {
-        // if no command was sent, but the bot was tagged, print the help command
-        if (tagUsed) {
-            await sendMessage(message.channel, await commands[0].tagCommand(channelData, [], message));
-        }
-    }
 });
 
 
 /**
- * Wrapper around sending messages with the tag command that handles permissions and includes a fallback mode for when the bot can't send embeds.
+ * Sends a plain-text message in a channel, if the bot has permission to.
  *
  * @param {Discord.TextChannel} channel The channel to send the message in.
- * @param {Discord.MessageOptions | string} message The message to send. If it contains embeds and the bot lacks permissions,
- * it will send the non-embed content (if it exists) and an information message that asks for the permission.
- * @returns {Promise<Discord.Message>} The sent message.
+ * @param {string} message The message to send.
+ * @returns {Promise<Discord.Message | undefined>} The sent message.
  */
 async function sendMessage(channel, message) {
     if (channel.guild.members.me.permissionsIn(channel).has(Discord.Permissions.FLAGS.SEND_MESSAGES)) {
-        if (message.embeds) {
-            if (channel.guild.members.me.permissionsIn(channel).has(Discord.Permissions.FLAGS.EMBED_LINKS)) {
-                message.content = undefined;
-                return channel.send(message);
-            } else {
-                return channel.send(message.content +
-                    "\n\nThis output usually uses embeds (special formatting), but BetterSlowmode does not have the \"Embed Links\" permission in this channel." +
-                    " Please ask a moderator to grant the \"Embed Links\" permission to enable full functionality.!"
-                );
-            }
-        } else {
-            return channel.send(message);
-        }
+        return channel.send(message);
     }
 }
 

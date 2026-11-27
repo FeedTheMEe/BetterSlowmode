@@ -37,20 +37,8 @@ import Database from "../Database.js";
  * permission they have. The `exclude` option has the opposite effect. If a user is included at one level, and excluded
  * in another, their user-level exception will take precedence. If a user is both included and excluded at the role
  * level, the status of their higher-ranked role in the Discord UI will take precedence.
- *
- * @see SetText
- * @see SetImage
  */
 class Set extends Command {
-    /**
-     * The type of slowmode this command creates. Null indicates a normal slowmode.
-     *
-     * @see SetText
-     * @see SetImage
-     * @see Database
-     */
-    protected static readonly SLOWMODE_TYPE: boolean | null = null;
-
     /**
      * Slash command information to send through the REST API during initial registration on bot startup.
      *
@@ -117,7 +105,7 @@ class Set extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`set <length> [-exclude <users/roles>] [-include <users/roles>]\`` +
+        return `Usage: \`/set <length> [-exclude <users/roles>] [-include <users/roles>]\`` +
             "\nSets a slowmode of the given length (in the format: `1y 1d 1h 1m 1s`) and optionally includes/excludes users or roles." +
             "\nLength must be at least 1 second and no more than 1 year.";
     }
@@ -128,200 +116,6 @@ class Set extends Command {
             name: "set",
             description: "Sets a slowmode of the given length and optionally includes/excludes users or roles.",
             options: Set.SLASH_COMMAND_OPTIONS
-        }
-    }
-
-    public async tagCommand(channelData: ChannelData | null, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        if (parameters.length === 0) {
-            return {
-                content: `${message.author}, you need to add parameters to this command. For more info enter: <@${this.id}> \`help ${this.getName()}\``
-            }
-        }
-
-        const guild: Discord.Guild = <Discord.Guild>message.guild
-        const author: Discord.GuildMember = <Discord.GuildMember>message.member;
-
-        // instantiate slowmode settings
-        let length: number = 0;
-        const userInclusions: globalThis.Set<Discord.Snowflake> = new globalThis.Set<Discord.Snowflake>();
-        const userExclusions: globalThis.Set<Discord.Snowflake> = new globalThis.Set<Discord.Snowflake>();
-        const roleInclusions: globalThis.Set<Discord.Snowflake> = new globalThis.Set<Discord.Snowflake>();
-        const roleExclusions: globalThis.Set<Discord.Snowflake> = new globalThis.Set<Discord.Snowflake>();
-
-        // used for final fetching of Discord objects before getting passed to next function
-        let userInclusionObjects: globalThis.Set<Discord.GuildMember> = new globalThis.Set<Discord.GuildMember>();
-        let userExclusionObjects: globalThis.Set<Discord.GuildMember> = new globalThis.Set<Discord.GuildMember>();
-        let roleInclusionObjects: globalThis.Set<Discord.Role> = new globalThis.Set<Discord.Role>();
-        let roleExclusionObjects: globalThis.Set<Discord.Role> = new globalThis.Set<Discord.Role>();
-
-        let isExcluding: boolean | null = null;
-        let providedTags: boolean = false;
-
-        // parse each parameter
-        for (let parameter of parameters) {
-            // matches a hyphen, en dash, or em dash
-            if (parameter.startsWith("-") || parameter.startsWith("\u2013") || parameter.startsWith("\u2014")) {
-                switch (parameter.slice(1)) {
-                    case "exclude":
-                        isExcluding = true;
-                        providedTags = false;
-                        break;
-                    case "include":
-                        isExcluding = false;
-                        providedTags = false;
-                        break;
-                    default:
-                        return {
-                            content: `${message.author}, \`-\` must be followed by \`include\` or \`exclude\`.`
-                        }
-                }
-            } else if (parameter.match(/^\d/)) { // if the parameter starts with a number it can only be the length
-                // example: set -include 1h
-                if (isExcluding !== null && !providedTags) {
-                    return {
-                        content: `${message.author}, \`-include\` or \`-exclude\` must be followed by the tags of users or roles.`
-                    }
-                }
-                isExcluding = null;
-
-                let addedTime: number;
-                try {
-                    // if properly formatted "15m", will remove the m and leave 15
-                    addedTime = Number(parameter.slice(0, -1));
-                    if (!Number.isInteger(addedTime)) {
-                        return {
-                           content: `${message.author}, length must not be specified with any decimals.`
-                        }
-                    }
-                    // this shouldn't happen due to input validation above (all types of dashes are considered the start of an option, like -include)
-                    // still checking in case another symbol to make a number negative is introduced
-                    if (addedTime < 0) {
-                        return {
-                            content: `${message.author}, length must not be specified with any negative numbers.`
-                        }
-                    }
-                } catch (e) { // example: 15min. must be 15m
-                    return {
-                        content: `${message.author}, length must be specified in the format "15m 30s" for example. For help enter: <@${this.id}> \`help ${this.getName()}\`.`
-                    }
-                }
-
-                // break everything down to seconds and adds it to length
-                // noinspection FallThroughInSwitchStatementJS
-                switch (parameter.slice(-1)) {
-                    case "y":
-                        addedTime *= 365;
-                    case "d":
-                        addedTime *= 24;
-                    case "h":
-                        addedTime *= 60;
-                    case "m":
-                        addedTime *= 60;
-                    case "s":
-                        break;
-                    default:
-                        return {
-                            content: `${message.author}, length must be specified in the format "15m 30s" for example. For help enter: <@${this.id}> \`help ${this.getName()}\`.`
-                        }
-                }
-                length += addedTime;
-            } else { // this string must contain the parameter passed to an option: the tag of a user or role to exclude/include
-                // if we were given a tag, but we are not excluding or including, something is wrong
-                if (isExcluding === null) {
-                    return {
-                        content: `${message.author}, tags must be given after \`-include\` or \`-exclude\`.`
-                    }
-                }
-                // test to see if it contains channel or user tags, any number of them (at least 1), and nothing more
-                if (!new RegExp(/^(<(@|@!|@&)\d{1,20}>)+$/).test(parameter)) {
-                    return {
-                        content: `${message.author}, invalid tags. Example: <@${this.id}> \`set 1h -exclude\` ${message.author}.`
-                    }
-                }
-                providedTags = true;
-
-                // put each mention in the correct array that just contains the ids
-                if (isExcluding) {
-                    // get user tags as an array. trim the brackets and @ from each one. add the resulting userIDs to the userExclusions list
-                    (parameter.match(/<@\d{1,20}>/g) || []).forEach(tag => {
-                        userExclusions.add(tag.slice(2, -1));
-                    });
-                    (parameter.match(/<@!\d{1,20}>/g) || []).forEach(tag => {
-                        userExclusions.add(tag.slice(3, -1));
-                    });
-                    (parameter.match(/<@&\d{1,20}>/g) || []).forEach(tag => {
-                        roleExclusions.add(tag.slice(3, -1));
-                    });
-                } else {
-                    (parameter.match(/<@\d{1,20}>/g) || []).forEach(tag => {
-                        userInclusions.add(tag.slice(2, -1))
-                    });
-                    (parameter.match(/<@!\d{1,20}>/g) || []).forEach(tag => {
-                        userInclusions.add(tag.slice(3, -1))
-                    });
-                    (parameter.match(/<@&\d{1,20}>/g) || []).forEach(tag => {
-                        roleInclusions.add(tag.slice(3, -1))
-                    });
-                }
-            }
-        }
-        // example: set -include
-        if (isExcluding !== null && !providedTags) {
-            return {
-                content: `${message.author}, \`-include\` or \`-exclude\` must be followed by the tags of users or roles.`
-            }
-        }
-
-        // limit slowmode length to 1 year
-        if (length < 1 || length > 31536000) {
-            return {
-                content: `${message.author}, length must be at least 1 second and no longer than 1 year.`
-            }
-        }
-
-        // throw error if any of the specified users/roles do not exist
-        // fetch userInclusionObjects
-        let temp: any = await Command.getMembers(userInclusions, guild, author);
-        if (typeof temp === "string") {
-            return {
-                content: temp
-            };
-        } else {
-            userInclusionObjects = temp;
-        }
-
-        // fetch userExclusionObjects
-        temp = await Command.getMembers(userExclusions, guild, author);
-        if (typeof temp === "string") {
-            return {
-                content: temp
-            };
-        } else {
-            userExclusionObjects = temp;
-        }
-
-        // fetch roleInclusionObjects
-        temp = await Command.getRoles(roleInclusions, guild, author);
-        if (typeof temp === "string") {
-            return {
-                content: temp
-            };
-        } else {
-            roleInclusionObjects = temp;
-        }
-
-        // fetch roleExclusionObjects
-        temp = await Command.getRoles(roleExclusions, guild, author);
-        if (typeof temp === "string") {
-            return {
-                content: temp
-            };
-        } else {
-            roleExclusionObjects = temp;
-        }
-
-        return {
-            content: await this.command(author, <Discord.TextChannel>message.channel, guild, channelData, length, userInclusionObjects, userExclusionObjects, roleInclusionObjects, roleExclusionObjects)
         }
     }
 
@@ -406,10 +200,9 @@ class Set extends Command {
         }
 
         // set the slowmode in the database and tell the Discord user it's done
-        const SLOWMODE_TYPE: boolean | null = (<typeof Set>this.constructor).SLOWMODE_TYPE;
-        await this.database.setChannel(new ChannelData(channel.id, guild.id, length, SLOWMODE_TYPE, Set.getIDs(Array.from(userExclusions.values())), Set.getIDs(Array.from(userInclusions.values())), Set.getIDs(Array.from(roleExclusions.values())), Set.getIDs(Array.from(roleInclusions.values())), [], [], channelData?._model));
-        return Command.getPrettyTime(length) + (SLOWMODE_TYPE === true ? "text" : SLOWMODE_TYPE === false ? "image" : "text and image") + " slowmode has been set!" + Command.getSlowmodeSubjects(Array.from(userInclusions.values()), Array.from(userExclusions.values()), Array.from(roleInclusions.values()), Array.from(roleExclusions.values())) +
-            `\n\nIf the Discord "Slowmode is enabled" message does not appear, that is normal. BetterSlowmode will still delete messages that violate the slowmode. This allows the bot to provide more features like text-only and image-only slowmodes or slowmodes that can exclude certain users. To test it, ask a non-moderator to send some messages here. For more information, check out the FAQ with: <@${this.id}> \`info\``;
+        await this.database.setChannel(new ChannelData(channel.id, guild.id, length, Set.getIDs(Array.from(userExclusions.values())), Set.getIDs(Array.from(userInclusions.values())), Set.getIDs(Array.from(roleExclusions.values())), Set.getIDs(Array.from(roleInclusions.values())), [], [], channelData?._model));
+        return Command.getPrettyTime(length) + " slowmode has been set!" + Command.getSlowmodeSubjects(Array.from(userInclusions.values()), Array.from(userExclusions.values()), Array.from(roleInclusions.values()), Array.from(roleExclusions.values())) +
+            `\n\nIf the Discord "Slowmode is enabled" message does not appear, that is normal. BetterSlowmode will still delete messages that violate the slowmode. This allows the bot to provide more features like slowmodes that can exclude certain users. To test it, ask a non-moderator to send some messages here. For more information, check out the FAQ with: \`/info\``;
     }
 
     /**

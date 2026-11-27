@@ -36,7 +36,7 @@ class Reset extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`reset [#channel] [@users]\`` +
+        return `Usage: \`/reset [#channel] [@users]\`` +
             "\nResets users' slowmodes in the given channel. If no users are specified, everyone's slowmode will be reset in that channel. Uses the current channel if none specified." +
             "\nCan not reset a slowmode that you are subject to. This can be due to permissions, your role being included, or you being specially included.";
     }
@@ -59,72 +59,6 @@ class Reset extends Command {
                     required: false
                 }
             ]
-        };
-    }
-
-    public async tagCommand(channelData: ChannelData | null, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        let channel: Discord.GuildChannel = <Discord.GuildChannel>message.channel;
-        let users: Set<Discord.User> = new Set<Discord.User>();
-        let userTags: Set<Discord.Snowflake> = new Set<Discord.Snowflake>();
-
-        if (parameters.length > 0) {
-            // first parameter must match: optional channel tag with optional user tags, in that order (reset [channel] [user])
-            if (!new RegExp(/^(<#\d{1,20}>)?(<(@|@!)\d{1,20}>)*$/).test(parameters[0])) {
-                return {
-                    content: `${message.author}, your tags are invalid. Example: <@${this.id}> \`${this.getName()}\` ${message.channel} ${message.member}`
-                }
-            }
-
-            // get the tagged channel if it exists
-            // will match zero or one time. inefficient to search the full string, but cleaner than a search for the regex then a search for the closing bracket ">"
-            for (const channelTag of (parameters[0].match(/<#\d{1,20}>/g) || [])) {
-                const tempChannel = await this.getChannel(channelTag, <Discord.Guild>message.guild, message.channelId, message.author.id, true);
-                if (typeof tempChannel === "string") {
-                    return {
-                        content: tempChannel
-                    };
-                } else {
-                    channel = tempChannel;
-                    channelData = await this.database.getChannel(channel.id);
-                }
-            }
-
-            // finish parsing the first parameter for user tags
-            // get the user tags as an array, trim the brackets and @ stuff from each one, then add the ID to the list
-            (parameters[0].match(/<@\d{1,20}>/g) || []).forEach(tag => {
-                userTags.add(tag.slice(2, -1));
-            });
-            (parameters[0].match(/<@!\d{1,20}>/g) || []).forEach(tag => {
-                userTags.add(tag.slice(3, -1));
-            });
-
-            // the first parameter has been parsed. shift to the next one.
-            parameters.shift();
-
-            // the remaining parameters should be user tags, not channels. get the users from these in the same way as before
-            for (const parameter of parameters) {
-                (parameter.match(/<@\d{1,20}>/g) || []).forEach(tag => {
-                    userTags.add(tag.slice(2, -1));
-                });
-                (parameter.match(/<@!\d{1,20}>/g) || []).forEach(tag => {
-                    userTags.add(tag.slice(3, -1));
-                });
-            }
-            let tempMembers = await Command.getMembers(userTags, <Discord.Guild>message.guild, <Discord.GuildMember>message.member);
-            if (typeof tempMembers === "string") {
-                return {
-                    content: tempMembers
-                };
-            }
-            // only way to get users from members unfortunately
-            for (const member of tempMembers) {
-                users.add(member.user);
-            }
-        }
-
-        // input has been parsed successfully. reset the slowmode
-        return {
-            content: await this.command(channel, channelData, <Discord.GuildMember>message.member, users)
         };
     }
 
@@ -203,12 +137,12 @@ class Reset extends Command {
         // push the new user lists to the server. don't waste the query if there's nothing to change
         if (resettingChannel) {
             if (originalUsers.length > 0) {
-                await this.database.setChannel(new ChannelData(channelData.getID(), channelData.getServerID(), channelData.getLength(), channelData.getType(), channelData.getUserExcludes(), channelData.getUserIncludes(), channelData.getRoleExcludes(), channelData.getRoleIncludes(), [], [], channelData._model));
+                await this.database.setChannel(new ChannelData(channelData.getID(), channelData.getServerID(), channelData.getLength(), channelData.getUserExcludes(), channelData.getUserIncludes(), channelData.getRoleExcludes(), channelData.getRoleIncludes(), [], [], channelData._model));
             }
             return `The slowmode in ${channel} has been reset!`;
         } else {
             if (newUsers.length !== originalUsers.length) {
-                await this.database.setChannel(new ChannelData(channelData.getID(), channelData.getServerID(), channelData.getLength(), channelData.getType(), channelData.getUserExcludes(), channelData.getUserIncludes(), channelData.getRoleExcludes(), channelData.getRoleIncludes(), newUsers, newUserTimes, channelData._model));
+                await this.database.setChannel(new ChannelData(channelData.getID(), channelData.getServerID(), channelData.getLength(), channelData.getUserExcludes(), channelData.getUserIncludes(), channelData.getRoleExcludes(), channelData.getRoleIncludes(), newUsers, newUserTimes, channelData._model));
             }
             return `The slowmode in ${channel} has been reset for the specified users.`;
         }

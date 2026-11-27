@@ -36,7 +36,7 @@ class Status extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`status [#channel]\`` +
+        return `Usage: \`/status [#channel]\`` +
             "\nPrints the length and special inclusions/exclusions of the slowmode in the given channel, or the current channel if no channel is provided.";
     }
 
@@ -52,30 +52,6 @@ class Status extends Command {
                     channel_types: [ChannelType.GuildText]
                 }
             ]
-        };
-    }
-
-    public async tagCommand(channelData: ChannelData | null, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        let channelID = message.channel.id;
-        if (parameters.length > 0) {
-            if (parameters.length > 1) {
-                return {
-                    content: `${message.author}, you gave this command too many parameters. For more info enter: <@${this.id}> help ${this.getName()}`
-                }
-            }
-
-            const tempChannel = await this.getChannel(parameters[0], <Discord.Guild>message.guild, message.channelId, message.author.id, false);
-            if (typeof tempChannel === "string") {
-                return {
-                    content: tempChannel
-                };
-            } else {
-                channelID = tempChannel.id;
-                channelData = await this.database.getChannel(channelID);
-            }
-        }
-        return {
-            content: await this.command(<Discord.Guild>message.guild, channelData, channelID)
         };
     }
 
@@ -108,7 +84,7 @@ class Status extends Command {
         }
 
         // some members or roles may not be shown if they are not in the server anymore or if they couldn't be fetched before the request timed out
-        return "There is a " + length + (channelData.getType() === null ? "" : channelData.getType() ? "text " : "image ") + `slowmode in <#${channelID}>.`
+        return "There is a " + length + `slowmode in <#${channelID}>.`
             + Command.getSlowmodeSubjects(await Status.getCurrentMembers(guild, channelData.getUserIncludes()), await Status.getCurrentMembers(guild, channelData.getUserExcludes()),
             await Status.getCurrentRoles(guild, channelData.getRoleIncludes()), await Status.getCurrentRoles(guild, channelData.getRoleExcludes()));
     }

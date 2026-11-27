@@ -34,7 +34,6 @@ import ChannelData from "./ChannelData.js";
  * |      id      |  bigint  | Primary key. Discord channel ID |
  * |   serverID   |  bigint  | Discord server ID |
  * |    length    | integer  | Length of the slowmode in seconds |
- * |     type     | boolean  | Nullable. Slowmode type: true for text-only slowmodes, false for image-only, and null for normal/default |
  * |    users     | bigint[] | List of users currently on cooldown |
  * |  userTimes   | bigint[] | Timestamp of the last message sent before user entered cooldown, in milliseconds |
  * | userIncludes | bigint[] | List of users the slowmode specially includes |
@@ -83,10 +82,6 @@ class Database {
                 type: DataTypes.INTEGER,
                 allowNull: false
             },
-            type: {
-                type: DataTypes.BOOLEAN,
-                allowNull: true
-            },
             users: {
                 type: DataTypes.ARRAY(DataTypes.BIGINT),
                 allowNull: false
@@ -134,7 +129,7 @@ class Database {
         if (model === null) {
             return null;
         }
-        return new ChannelData(model.id, model.serverID, model.length, model.type, model.userExcludes, model.userIncludes, model.roleExcludes, model.roleIncludes, model.users, model.userTimes, model);
+        return new ChannelData(model.id, model.serverID, model.length, model.userExcludes, model.userIncludes, model.roleExcludes, model.roleIncludes, model.users, model.userTimes, model);
     }
 
     /**
@@ -160,7 +155,6 @@ class Database {
                 id: channelData.getID(),
                 serverID: channelData.getServerID(),
                 length: channelData.getLength(),
-                type: channelData.getType(),
                 userExcludes: channelData.getUserExcludes(),
                 userIncludes: channelData.getUserIncludes(),
                 roleExcludes: channelData.getRoleExcludes(),
@@ -178,7 +172,6 @@ class Database {
                 id: channelData.getID(),
                 serverID: channelData.getServerID(),
                 length: channelData.getLength(),
-                type: channelData.getType(),
                 userExcludes: channelData.getUserExcludes(),
                 userIncludes: channelData.getUserIncludes(),
                 roleExcludes: channelData.getRoleExcludes(),

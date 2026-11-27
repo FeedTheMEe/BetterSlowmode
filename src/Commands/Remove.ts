@@ -36,7 +36,7 @@ class Remove extends Command {
     }
 
     public getHelp(): string {
-        return `Usage: <@${this.id}> \`remove [#channel]\`` +
+        return `Usage: \`/remove [#channel]\`` +
             "\nRemoves a slowmode in the given channel or the current channel." +
             "\nCan not remove a slowmode that you are subject to. This can be due to permissions, your role being included, or you being specially included.";
     }
@@ -53,45 +53,6 @@ class Remove extends Command {
                     channel_types: [ChannelType.GuildText]
                 }
             ]
-        };
-    }
-
-    /**
-     * Process the manual command inputs before sending to command() to perform the resets.
-     * Verifies that there is an existing slowmode in the given channel and that it is in the current server. Aborts if this is not the case.
-     *
-     * @param channelData Slowmode data for the channel the message is sent in. Value is null if there is none.
-     * @param parameters Each word sent as a parameter to this command
-     * @param message The raw Discord message for this request
-     *
-     * @returns A message to send to the user stating if the removal was successful or not
-     */
-    public async tagCommand(channelData: ChannelData | null, parameters: string[], message: Discord.Message): Promise<Discord.MessageOptions> {
-        let channel: Discord.GuildChannel = <Discord.GuildChannel>message.channel;
-
-        // if parameters were provided, parse the input and find a new channel and channelData
-        if (parameters.length > 0) {
-            if (parameters.length > 1) {
-                return {
-                    content: `${message.author}, you gave this command too many parameters. For more info enter: <@${this.id}> \`help ${this.getName()}\``
-                };
-            }
-
-            // get the channel. return the error code if there is an error
-            const tempChannel = await this.getChannel(parameters[0], <Discord.Guild>message.guild, message.channelId, message.author.id, false);
-            if (typeof tempChannel === "string") {
-                return {
-                    content: tempChannel
-                };
-            } else {
-                channel = tempChannel;
-                channelData = await this.database.getChannel(channel.id);
-            }
-        }
-
-        // we have a valid channel. remove the slowmode.
-        return {
-            content: await this.command(channel, channelData, <Discord.GuildMember>message.member)
         };
     }
 
